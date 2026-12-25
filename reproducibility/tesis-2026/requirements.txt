@@ -1,0 +1,7 @@
+# Numerical dependencies for the separate thesis environment (CPython 3.12).
+numpy==2.5.5
+scipy==1.18.1
+scikit-fem==12.0.2
+meshio==5.3.5
+torch==2.15.0
+numerical-galerkin-field @ git+https://github.com/cmurillos/Numerical-Galerkin-Field.git@9bc9fc5cd05fd6d61659d2abe0ad8c1ef7c08936

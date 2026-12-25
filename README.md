@@ -21,6 +21,30 @@ This guide documents the D-013 source API: geometry, admissible space, operation
 basis and field. The [migration guide](docs/migration.md) explains how existing
 0.9.0 code remains usable and how to move to this workflow.
 
+## Reproducibilidad de la tesis de grado de 2026
+
+El capítulo 6 de *Aproximación de operadores de evolución lineales mediante flujos neuronales*
+usa [NGF `9bc9fc5`](https://github.com/cmurillos/Numerical-Galerkin-Field/tree/9bc9fc5cd05fd6d61659d2abe0ad8c1ef7c08936) (referencia [41], etiqueta `tesis-2026-ngf`).
+[GLSF `d9bb1cb`](https://github.com/cmurillos/Galerkin-Least-Squares-Flow/tree/d9bb1cbc9747d45a25ef4ff73836487c4e8817fe) fija esta revisión en sus dependencias.
+Los [experimentos `dd2dbd7`](https://github.com/cmurillos/Galerkin-Least-Squares-Flow/tree/dd2dbd7230957e6398d2f695d540ed3b21f7fa55/experiments/tesis_cap6) incluyen el cuaderno y los módulos originales.
+
+Para reproducir la comparación, sigue la [guía de GLSF](https://github.com/cmurillos/Galerkin-Least-Squares-Flow/tree/049f068caaef4c06aece09b31e4d2b4aba5c827c/reproducibility/tesis-2026).
+Para instalar únicamente el NGF de la tesis, utiliza el [entorno de referencia](reproducibility/tesis-2026/requirements.txt)
+en un entorno virtual nuevo con Python 3.12 y Git. En Linux con CPU, desde este repositorio, ejecuta
+
+```bash
+python3.12 -m venv .venv-tesis
+source .venv-tesis/bin/activate
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+python -m pip install -r reproducibility/tesis-2026/requirements.txt
+python -m pip check
+```
+
+La [publicación de la tesis](https://github.com/cmurillos/Galerkin-Least-Squares-Flow/releases/tag/tesis-2026-cap6)
+agrupa los materiales del capítulo. El entorno fija las dependencias científicas directas.
+El número de versión `0.9.0` por sí solo no distingue las revisiones del código.
+Usa otro entorno para la instalación de desarrollo que se describe a continuación.
+
 ## Installation from this checkout
 
 ```bash
