@@ -17,6 +17,14 @@ The implementation is batch-first, differentiable with respect to the Galerkin
 coordinates, compatible with CPU and CUDA, and supports domains of arbitrary intrinsic
 and ambient dimension.
 
+![The mathematical problem and discretization determine the Galerkin field G. Its flow evolves the coordinates of each admissible initial state.](docs/assets/ngf.svg)
+
+Reuse the same `G` for each admissible initial state. `G.project` computes its
+coordinates with $\Phi_N^\ast$, `G.solve` approximates the reduced flow $T_N(t)$,
+and `G.reconstruct` applies $\Phi_N$ to recover the spatial solution.
+The semigroup law in the diagram holds for the exact reduced flow wherever
+solutions exist and are unique.
+
 This guide documents the D-013 source API: geometry, admissible space, operational
 basis and field. The [migration guide](docs/migration.md) explains how existing
 0.9.0 code remains usable and how to move to this workflow.
