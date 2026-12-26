@@ -1942,3 +1942,34 @@ interpretar este evento como certificado del contacto exacto de la EDO.
 del evento son `None`. No cambia la construcción ni la evaluación del campo
 Galerkin, y el radio sigue siendo opcional en NGF. La capa neuronal impone su
 radio de entrenamiento y mantiene cualquier convención exterior separada.
+
+## D-019 — Interfaz NGF para un problema y su discretización
+
+`NGF(device="cpu", dtype=torch.float64)` conserva dos declaraciones independientes.
+`problem(domain=..., spaces=..., weak=...)` recibe la geometría, un único
+`Space` con todas las componentes y la forma débil completa de D-004.
+`discretization(mesh=..., basis="laplacian", size=..., degree=..., quadrature=...)`
+selecciona los datos de D-013 y la cuadratura de campo de D-007. Al omitir el
+grado se conserva el valor por defecto de la familia. La cuadratura de proyección
+se controla por separado en `project`.
+
+Para un dominio simplicial fijo, el espacio y la malla deben compartir el objeto
+geométrico, que contiene las etiquetas e índices. Se puede omitir la malla en ese
+caso. Para variar la triangulación, `domain(mesh)` devuelve un booleano que
+indica si el usuario acepta esa malla y `spaces(mesh)` construye su espacio.
+El usuario conserva la responsabilidad de la aproximación geométrica y de
+actualizar los índices de las restricciones al cambiar de malla.
+
+`build()` prepara el sistema una sola vez por configuración. Cada declaración
+nueva reemplaza la anterior de su tipo e invalida ambos accesos hasta una
+construcción correcta. Las referencias externas a sistemas anteriores siguen
+ligadas a sus bases. No se detectan cambios internos en datos capturados por
+funciones. Estos datos deben mantenerse fijos o volver a declararse.
+
+`ngf.G` devuelve directamente el campo de D-006 con forma `[...,N] -> [...,N]`.
+`ngf.T(t,z0)` devuelve las coordenadas finales tras una duración escalar desde
+cero, con los controles de D-011. `ngf.evolve(u0,times)` acepta una función
+física o un `State` del sistema actual, parte de `times[0]` y devuelve una
+`Solution` de D-016. Ante un contacto de D-018, `T` lanza `DomainExitError`
+y `evolve` conserva las salidas interiores completadas y los datos del evento.
+La ley de semigrupo se refiere al flujo exacto donde existe y es único.
