@@ -25,8 +25,8 @@ and `G.reconstruct` applies $\Phi_N$ to recover the spatial solution.
 The semigroup law in the diagram holds for the exact reduced flow wherever
 solutions exist and are unique.
 
-This guide documents the D-013 source API: geometry, admissible space, operational
-basis and field. The [migration guide](docs/migration.md) explains how existing
+This guide covers the single-object NGF interface and the direct D-013 source API.
+The [migration guide](docs/migration.md) explains how existing
 0.9.0 code remains usable and how to move to this workflow.
 
 ## Reproducibilidad de la tesis de grado de 2026
@@ -61,7 +61,7 @@ python -m pip install -e .
 
 Run this command in the repository directory. Python 3.11 or newer is required.
 The distribution is named `numerical-galerkin-field`; its Python import is `ngfield`.
-The D-013 additions are not part of the original 0.9.0 release. Installing that
+NGF and the D-013 additions are not part of the original 0.9.0 release. Installing that
 release from PyPI does not provide this source API; see the migration guide for
 the distinction between installed versions and source revisions.
 
@@ -70,7 +70,7 @@ the distinction between installed versions and source revisions.
 ```python
 import torch
 
-from ngfield import GalerkinField, SimplicialDomain, Space, ZeroTrace, grad, inner
+from ngfield import NGF, SimplicialDomain, Space, ZeroTrace, grad, inner
 
 
 vertices = [[i / 16] for i in range(17)]
@@ -82,14 +82,17 @@ V = Space(
     regularity=1,
     restrictions=[ZeroTrace(component=0, boundary="all")],
 )
-basis = V.basis("laplacian", size=8, degree=1)
 
 
 def weak(u, v, dx, ds):
     return -0.1 * inner(grad(u[0]), grad(v[0])) * dx
 
 
-G = GalerkinField(basis=basis, weak=weak)
+ngf = NGF(device="cpu", dtype=torch.float64)
+ngf.problem(domain=geometry, spaces=V, weak=weak)
+ngf.discretization(mesh=geometry, basis="laplacian", size=8, degree=1, quadrature=6)
+ngf.build()
+G, T = ngf.G, ngf.T
 ```
 
 This constructs the heat field with diffusivity 0.1 on `[0,1]` and zero temperature
@@ -97,25 +100,82 @@ at both endpoints. The basis enforces that essential condition before the spectr
 problem is solved. `size=8` is the total coordinate dimension. No initial state or
 time interval is needed to build `G`.
 
-To obtain a trajectory using the objects above:
+Evolve two initial functions with the same field and sample both trajectories.
 
 ```python
 def u0(x):
     return torch.sin(torch.pi * x[:, :1])
 
 
-z0 = G.project(u0)
-
-times = torch.linspace(0, 0.1, 11, dtype=G.dtype, device=G.device)
-Z = G.solve(z0, times)
-
+times = torch.linspace(0, 0.01, 3, dtype=G.dtype, device=G.device)
 points = torch.linspace(0, 1, 101, dtype=G.dtype, device=G.device).reshape(-1, 1)
-U = G.reconstruct(Z, points)
+solution = ngf.evolve(u0, times)
+U = solution.values(points)
+U2 = ngf.evolve(lambda x: x * (1 - x), times).values(points)
+Z = solution.coefficients()
+
+z0 = ngf.project(u0)
+velocity = G(z0)
+z_end = T(times[-1] - times[0], z0)
+u_end = ngf.reconstruct(z_end, points)
 ```
 
 Here `Z` has shape `[time,8]` and `U` has shape `[time,point,1]`. The physical component
 axis remains explicit even for a scalar problem. Arbitrary batch axes may precede
 the final coordinate axis of `G`.
+
+`ngf.G` is the prepared Galerkin field itself. Bind `G = ngf.G` once for repeated calls.
+`ngf.T(t, z0)` integrates a duration from zero. `ngf.evolve(u0, times)` starts at
+`times[0]` and returns a `Solution`. Both accept `order=4`, `step=None` (adaptive)
+and `radius=None`. At a radius event the endpoint call raises `DomainExitError`,
+while the trajectory retains completed outputs and `solution.exit_status()`.
+The integrator can take different steps on different output grids.
+
+Calling `build()` again reuses the preparation. A new `problem()` or
+`discretization()` replaces that entire declaration and requires a new `build()`.
+For a fixed domain the mesh can be omitted. When supplied, it must be the same
+object as the domain and the space geometry, preserving labels and vertex indices.
+To reuse the problem across meshes, pass a boolean mesh check as `domain` and
+a function returning a `Space` for that mesh as `spaces`. For example, for a
+family of meshes known to cover the unit interval, check their dimensions and endpoints.
+
+```python
+def interval_mesh(mesh):
+    return (
+        mesh.intrinsic_dimension == mesh.ambient_dimension == 1
+        and mesh.vertices.min() == 0
+        and mesh.vertices.max() == 1
+    )
+
+
+def space_on(mesh):
+    return Space(geometry=mesh, components=1, restrictions=V.restrictions)
+
+
+study = NGF()
+study.problem(domain=interval_mesh, spaces=space_on, weak=weak)
+for n in (16, 32):
+    mesh = SimplicialDomain([[i / n] for i in range(n + 1)], [[i, i + 1] for i in range(n)])
+    study.discretization(mesh=mesh, size=8)
+    study.build()
+    print(n, study.G.projection_error(u0))
+```
+
+The predicate checks only the conditions you supply. You provide the triangulation
+and any mesh-specific restrictions. See the [runnable example](examples/ngf.py).
+
+## Direct field workflow
+
+The existing constructors remain available with the same semantics.
+
+```python
+from ngfield import GalerkinField
+
+basis = V.basis("laplacian", size=8, degree=1)
+G = GalerkinField(basis=basis, weak=weak, quadrature=6)
+Z = G.solve(G.project(u0), times)
+U = G.reconstruct(Z, points)
+```
 
 ## Function-valued workflow
 
@@ -129,7 +189,9 @@ initial = system.state(u0)
 solution = system.evolve(initial, times, order=4)
 u_t = solution.at(times[-1])
 values = u_t.values(points)
-spatial_gradients = u_t.gradient(points)
+# Sample inside each element to avoid ambiguous derivatives at shared vertices.
+midpoints = (points.new_tensor(vertices[:-1]) + points.new_tensor(vertices[1:])) / 2
+spatial_gradients = u_t.gradient(midpoints)
 velocity = u_t.velocity()  # another function in the operational space
 indexed = u_t.indexed_derivatives(2)  # alpha -> function representing ∂_a^alpha G(a)
 all_values = solution.values(points)  # all output times, one spatial lookup
@@ -164,6 +226,11 @@ See the executable [function-valued example](examples/functional_workflow.py).
 
 | Operation | Purpose |
 | --- | --- |
+| `NGF(device="cpu", dtype=torch.float64)` | Start a single-object workflow. |
+| `ngf.problem(domain=..., spaces=..., weak=...)` | Declare one complete weak system. |
+| `ngf.discretization(mesh=..., basis=..., size=..., degree=..., quadrature=...)` | Select spatial approximation. |
+| `ngf.build()` | Prepare the shared `ngf.G` and `ngf.T`. |
+| `ngf.evolve(u0, times)` | Return a sampled functional solution. |
 | `SimplicialDomain(...)` | Receive vertices, simplices and named spatial subsets. |
 | `Space(geometry=..., components=..., restrictions=...)` | Declare regularity and homogeneous admissibility conditions. |
 | `V.basis(family, ...)` | Prepare a fixed real `L2`-orthonormal basis in that space. |

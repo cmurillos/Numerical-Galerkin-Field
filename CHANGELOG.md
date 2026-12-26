@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- Add `NGF` with separate weak problem and discretization declarations,
+  reusable `G` and `T`, projection, reconstruction and functional evolution.
+  Existing field constructors and numerical evaluation are unchanged.
+
 - Reuse spatial reconstructions across test-function blocks, reuse fixed
   scalar operands and keep the most recent refined quadrature field.
 - Reuse the field value from compatible batched first derivatives and retain

@@ -29,6 +29,7 @@ from .galerkin import GalerkinField as GeneralGalerkinField
 from .galerkin import GalerkinProblem
 from .geometry import SimplicialDomain
 from .io import load_basis, save_basis
+from .ngf import NGF
 from .problem import Problem
 from .restrictions import MeanZero, Periodic, ZeroTrace
 from .space import Space
@@ -64,6 +65,7 @@ __all__ = [
     "Geometry",
     "GalerkinProblem",
     "MeanZero",
+    "NGF",
     "Metrics",
     "Periodic",
     "PolynomialBasis",
